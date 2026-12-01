@@ -1305,6 +1305,16 @@ export const Game = () => {
                               (incl. +{lastResult.encoreBonusXp} Encore)
                             </span>
                           )}
+                          {lastResult.replayXpMultiplier !== undefined &&
+                            lastResult.replayXpMultiplier < 1 && (
+                              <span className="text-[11px] text-amber-200/80">
+                                {' '}
+                                •{' '}
+                                {lastResult.replayXpMultiplier === 0
+                                  ? 'Daily XP cap reached'
+                                  : `${Math.round(lastResult.replayXpMultiplier * 100)}% replay XP`}
+                              </span>
+                            )}
                         </p>
                       </div>
                       <FamiliarCompanion

@@ -11,6 +11,7 @@ import type {
   StateResponse,
   SubmitAttemptRequest,
 } from '../../shared/api';
+import { MAX_GAUNTLET_CHALLENGERS } from '../../shared/constants';
 import { formatResultCardText } from '../../shared/resultCard';
 import {
   claimShareCommentSlot,
@@ -557,7 +558,10 @@ api.post('/gauntlet/create', async (c) => {
 api.get('/gauntlet/random', async (c) => {
   try {
     const player = await resolvePlayer(c);
-    const challenge = await getRandomGauntlet(player.username);
+    const challenge = await getRandomGauntlet(
+      player.username,
+      player.playerKey
+    );
     return c.json({ ok: true, challenge });
   } catch (error) {
     const message =
@@ -573,6 +577,15 @@ api.get('/gauntlet/:id', async (c) => {
     return c.json<ErrorResponse>(
       { status: 'error', message: 'Gauntlet expired or not found' },
       404
+    );
+  }
+  if ((challenge.challengersCount ?? 0) >= MAX_GAUNTLET_CHALLENGERS) {
+    return c.json<ErrorResponse>(
+      {
+        status: 'error',
+        message: `This Gauntlet has reached its ${MAX_GAUNTLET_CHALLENGERS}-challenger cap!`,
+      },
+      400
     );
   }
   return c.json({ ok: true, challenge });

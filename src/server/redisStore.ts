@@ -12,9 +12,11 @@ import {
   getDailyBounty,
   getIsoWeekKey,
   getLevelFromXp,
+  getReplayXpMultiplier,
   getTierForRoll,
   getTitleForLevel,
   KEYBOARD_VOICES,
+  MAX_GAUNTLET_CHALLENGERS,
   RELIC_CATALOG,
   xpRequiredForLevel,
 } from '../shared/constants';
@@ -398,8 +400,11 @@ export async function submitAttempt(
   }
 
   const passed = accuracy >= FAIL_ACCURACY_THRESHOLD;
+  const replayXpMultiplier = getReplayXpMultiplier(daily.clearsCount);
   const baseXpEarned = passed
-    ? Math.round(BASE_XP_PER_RUN * tier.xpMultiplier * accuracy)
+    ? Math.round(
+        BASE_XP_PER_RUN * tier.xpMultiplier * accuracy * replayXpMultiplier
+      )
     : 0;
 
   // Encore Challenge (#31): +50% XP (1.5x) for post-clear No-Lights or Fast Tempo mode
@@ -415,15 +420,34 @@ export async function submitAttempt(
       ? Math.round(baseXpEarned * ENCORE_XP_BONUS_RATE)
       : 0;
 
-  // Bardic Gauntlet (#32) head-to-head verdict
+  // Bardic Gauntlet (#32, #46) head-to-head verdict with challenger cap
   let gauntletVerdict: GauntletVerdict | null = null;
   let gauntletBonusXp = 0;
+  let gauntletChallengerKeyToRecord: string | null = null;
   if (gauntlet) {
-    const won = passed && accuracy > gauntlet.challengerAccuracy;
+    const challengersKey = `gauntlet:challengers:${gauntlet.id}`;
+    const existingChallengers = await redis
+      .hGetAll(challengersKey)
+      .catch(() => ({}) as Record<string, string>);
+    const alreadyChallenged = Boolean(existingChallengers[playerKey]);
+    const isSelfChallenge = gauntlet.challengerUsername === username;
+    const isCapped =
+      Object.keys(existingChallengers).length >= MAX_GAUNTLET_CHALLENGERS;
+    const eligibleForGauntletBonus =
+      !alreadyChallenged && !isSelfChallenge && !isCapped;
+
+    const won =
+      eligibleForGauntletBonus &&
+      passed &&
+      accuracy > gauntlet.challengerAccuracy;
     const tied =
+      eligibleForGauntletBonus &&
       passed &&
       Math.round(accuracy * 100) === Math.round(gauntlet.challengerAccuracy * 100);
     gauntletBonusXp = won ? 40 : tied ? 15 : 0;
+    if (eligibleForGauntletBonus) {
+      gauntletChallengerKeyToRecord = challengersKey;
+    }
     gauntletVerdict = {
       gauntletId: gauntlet.id,
       won,
@@ -671,6 +695,15 @@ export async function submitAttempt(
     );
   }
 
+  if (gauntletChallengerKeyToRecord) {
+    updates.push(
+      redis.hSet(gauntletChallengerKeyToRecord, {
+        [playerKey]: String(Date.now()),
+      }),
+      redis.expire(gauntletChallengerKeyToRecord, TTL_48H_SECONDS)
+    );
+  }
+
   await Promise.all(updates);
 
   const updatedStats = await getTavernStats(targetUtcDate);
@@ -680,6 +713,7 @@ export async function submitAttempt(
     passed,
     accuracy,
     xpEarned,
+    replayXpMultiplier,
     encoreBonusXp,
     encoreChallengeBonusXp,
     bountyCompletedXp,
@@ -1218,17 +1252,26 @@ export async function createGauntlet(
 export async function getGauntletById(
   id: string
 ): Promise<GauntletChallenge | null> {
-  const raw = await redis.get(`gauntlet:${id}`).catch(() => null);
+  const [raw, challengers] = await Promise.all([
+    redis.get(`gauntlet:${id}`).catch(() => null),
+    redis.hGetAll(`gauntlet:challengers:${id}`).catch(() => ({}) as Record<string, string>),
+  ]);
   if (!raw) return null;
   try {
-    return JSON.parse(raw) as GauntletChallenge;
+    const parsed = JSON.parse(raw) as GauntletChallenge;
+    return {
+      ...parsed,
+      challengersCount: Object.keys(challengers).length,
+      maxChallengers: MAX_GAUNTLET_CHALLENGERS,
+    };
   } catch {
     return null;
   }
 }
 
 export async function getRandomGauntlet(
-  excludeUsername: string
+  excludeUsername: string,
+  excludePlayerKey?: string
 ): Promise<GauntletChallenge | null> {
   const utcDate = getUtcDateKey();
   const poolKey = `tavern:gauntlets:${utcDate}`;
@@ -1238,13 +1281,27 @@ export async function getRandomGauntlet(
   if (recent.length === 0) return null;
 
   const candidates = await Promise.all(
-    recent.map((r) => getGauntletById(r.member))
+    recent.map(async (r) => {
+      const [challenge, challengers] = await Promise.all([
+        getGauntletById(r.member),
+        excludePlayerKey
+          ? redis
+              .hGetAll(`gauntlet:challengers:${r.member}`)
+              .catch(() => ({}) as Record<string, string>)
+          : Promise.resolve({} as Record<string, string>),
+      ]);
+      if (!challenge) return null;
+      if (challenge.challengerUsername === excludeUsername) return null;
+      if ((challenge.challengersCount ?? 0) >= MAX_GAUNTLET_CHALLENGERS) {
+        return null;
+      }
+      if (excludePlayerKey && challengers[excludePlayerKey]) {
+        return null;
+      }
+      return challenge;
+    })
   );
-  const filtered = candidates.filter(
-    (g): g is GauntletChallenge =>
-      g !== null && g.challengerUsername !== excludeUsername
-  );
-  const pool = filtered.length > 0 ? filtered : candidates.filter((g): g is GauntletChallenge => g !== null);
+  const pool = candidates.filter((g): g is GauntletChallenge => g !== null);
   if (pool.length === 0) return null;
 
   return pool[Math.floor(Math.random() * pool.length)]!;

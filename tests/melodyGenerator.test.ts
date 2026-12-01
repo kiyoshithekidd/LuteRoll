@@ -4,9 +4,12 @@ import { generateMelody } from '../src/shared/melodyGenerator';
 import {
   getIsoWeekKey,
   getLevelFromXp,
+  getReplayXpMultiplier,
   getTierForRoll,
   getTitleForLevel,
   KEYBOARD_VOICES,
+  MAX_GAUNTLET_CHALLENGERS,
+  REPLAY_XP_MULTIPLIERS,
   xpRequiredForLevel,
 } from '../src/shared/constants';
 import {
@@ -365,5 +368,22 @@ describe('Keyboard Skins, Tiered Bard Portraits, 85 Relics & 25 Feats', () => {
       seed: '2026-11-24:2',
     });
     assert.notEqual(nearMiss.headline, wipeout.headline);
+  });
+
+  it('applies diminishing returns to daily replay base XP (#44)', () => {
+    assert.equal(REPLAY_XP_MULTIPLIERS.length, 5);
+    assert.equal(getReplayXpMultiplier(0), 1.0);
+    assert.equal(getReplayXpMultiplier(1), 0.5);
+    assert.equal(getReplayXpMultiplier(2), 0.25);
+    assert.equal(getReplayXpMultiplier(3), 0.1);
+    assert.equal(getReplayXpMultiplier(4), 0.05);
+    assert.equal(getReplayXpMultiplier(5), 0);
+    assert.equal(getReplayXpMultiplier(20), 0);
+    assert.equal(getReplayXpMultiplier(-1), 1.0);
+  });
+
+  it('defines a positive challenger cap for Bardic Gauntlets (#46)', () => {
+    assert.equal(MAX_GAUNTLET_CHALLENGERS, 10);
+    assert.ok(MAX_GAUNTLET_CHALLENGERS > 0);
   });
 });

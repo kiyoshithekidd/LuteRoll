@@ -74,6 +74,8 @@ export type GauntletChallenge = {
   challengerAccuracy: number;
   challengerBardAvatar?: BardAvatarConfig | null;
   challengerSnoovatarUrl?: string | null;
+  challengersCount?: number;
+  maxChallengers?: number;
 };
 
 export type GauntletVerdict = {
@@ -163,6 +165,7 @@ export type SubmitAttemptResponse = {
   passed: boolean;
   accuracy: number;
   xpEarned: number;
+  replayXpMultiplier?: number;
   encoreBonusXp?: number;
   encoreChallengeBonusXp?: number;
   bountyCompletedXp?: number;

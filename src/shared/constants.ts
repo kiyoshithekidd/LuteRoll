@@ -735,4 +735,25 @@ export function getIsoWeekKey(date = new Date()): string {
   return `${d.getUTCFullYear()}-W${String(weekNo).padStart(2, '0')}`;
 }
 
+/**
+ * Diminishing returns curve for daily replay base XP (#44).
+ * Index = prior clears already completed today (0 = first clear).
+ * 1st clear: 100%, 2nd: 50%, 3rd: 25%, 4th: 10%, 5th: 5%, 6th+: 0% (daily base XP cap).
+ */
+export const REPLAY_XP_MULTIPLIERS: readonly number[] = [
+  1.0,
+  0.5,
+  0.25,
+  0.1,
+  0.05,
+];
 
+export function getReplayXpMultiplier(priorClearsToday: number): number {
+  const idx = Math.max(0, Math.floor(priorClearsToday));
+  return idx < REPLAY_XP_MULTIPLIERS.length ? REPLAY_XP_MULTIPLIERS[idx]! : 0;
+}
+
+/**
+ * Maximum number of unique challengers allowed per thrown Bardic Gauntlet (#46).
+ */
+export const MAX_GAUNTLET_CHALLENGERS = 10;
