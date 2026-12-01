@@ -22,7 +22,7 @@ Reddit Game of the Day Hackathon, Nov 11 to Dec 8, 2026. Submissions close Dec 8
 - Contest page: https://redditgameofday2026.devpost.com/
 - Targets both top prizes: Best Daily Game ($15,000) and Best Ported Daily Game ($6,000). Lute Roll is a port of my own College of Keys IP: the d20 Performance Check (issue 25) and the Daily Quest System (issue 53).
 
-## Status
+## Status (v0.0.38)
 
 Playable & verified on Devvit Web (`r/luteroll` & `r/lute_roll_dev`), featuring:
 
